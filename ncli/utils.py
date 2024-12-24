@@ -192,8 +192,9 @@ class ProgressFfmpeg(threading.Thread):
         if lines:
             for line in lines:
                 if "out_time_us" in line:  # note: us = microseconds
-                    out_time_us = line.split("=")[1]
-                    return int(out_time_us) / 1000000.0  # (convert to seconds)
+                    out_time_us = line.split("=")[1].strip()
+                    if out_time_us.isdigit():
+                        return int(out_time_us) / 1000000.0  # (convert to seconds)
         return None
 
     def format_time(self, seconds: float) -> str:

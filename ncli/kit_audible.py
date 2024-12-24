@@ -64,7 +64,7 @@ UNUSED_RESPONSE_GROUPS = ", ".join(
     ]
 )
 
-AUDIO_BITRATE = "192k"
+_DEFAULT_AUDIO_BIT_RATE = "64k"
 
 
 class Client:
@@ -634,7 +634,8 @@ class AudioConverter:
 
         acodec_options = {"audible_key": key, "audible_iv": iv}
 
-        total_duration, metadata = self._probe_metadata(aaxc_path, **acodec_options)
+        total_duration, bit_rate, metadata = self._probe_metadata(
+            aaxc_path, **acodec_options)
         # Override the title since the original usually also includes subtitle.
         metadata["title"] = mp3_path.stem
 
@@ -642,10 +643,11 @@ class AudioConverter:
 
         output_kwargs = dict(
             acodec="libmp3lame",
-            ab=AUDIO_BITRATE,  # Adjust bitrate as needed
+            ab=bit_rate,
             map_metadata=-1,  # Clear existing metadata
             loglevel="quiet",
             stats=None,
+            vn=None,  # strips out any video streams
             **self._format_metadata(metadata),
         )
         if cover_path and cover_path.exists():
@@ -693,7 +695,7 @@ class AudioConverter:
             chapter_name_prefix = f"{chapter_name_prefix}."
 
         if metadata is None:
-            _, metadata = self._probe_metadata(mp3_path)
+            _, _, metadata = self._probe_metadata(mp3_path)
 
         max_idx_digits = len(str(len(chapters)))
         for idx, chapter in enumerate(chapters):
@@ -768,13 +770,14 @@ class AudioConverter:
                     metadata=metadata,
                 )
 
-    def _probe_metadata(self, audio_path: Path, **probe_kwargs: dict) -> tuple[float, dict[str, Any]]:
+    def _probe_metadata(self, audio_path: Path, **probe_kwargs: dict) -> tuple[float, int, dict[str, Any]]:
         probe = ffmpeg.probe(
             str(audio_path),
             **probe_kwargs,
         )
 
         total_duration = float(probe["format"].get("duration", 0))
+        bit_rate = float(probe["format"].get("bit_rate", _DEFAULT_AUDIO_BIT_RATE))
 
         tags = probe["format"].get("tags", {})
         metadata = {
@@ -790,7 +793,7 @@ class AudioConverter:
             "narrator": tags.get("composer", ""),
         }
 
-        return (total_duration, metadata)
+        return (total_duration, bit_rate, metadata)
 
     def _format_metadata(self, metadata: dict) -> dict:
         """Format metadata for ffmpeg output with g:N format."""
