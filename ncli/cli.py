@@ -269,10 +269,12 @@ def audible_export(
 
 @audible_cli.command(name="download")
 @click.option("--target", type=click.Path(), help="Path to the audible export directory.")
+@click.option("--max-depth", type=int, default=None, help="Max chapter depth of the splitted audio files.")
 @click.pass_context
 def audible_download(
     ctx: click.Context,
     target: str | None,
+    max_depth: int | None,
 ) -> None:
     """Audible export command."""
     config: Config = ctx.obj["config"]
@@ -286,7 +288,7 @@ def audible_download(
     elif not target_path.is_dir():
         raise Exception(f"Path {target_path} must be a directory.")
 
-    audible.download(config.amazon, target_path)
+    audible.download(config.amazon, target_path, max_depth)
 
 
 # ---

@@ -140,6 +140,11 @@ class Chapter(BaseModel):
 
     subchapters: list[Chapter] | None = None
 
+    def find_tree_end_ms(self):
+        if self.subchapters is None or len(self.subchapters) == 0:
+            return self.end_ms
+        return self.subchapters[-1].find_tree_end_ms()
+
 
 class Annotation(BaseModel):
     """
@@ -564,13 +569,15 @@ class Downloader:
             return
 
         start_byte, est_size, mode = 0, math.inf, "wb"
-        if self._prefer_continue:
+        if False and self._prefer_continue:
             accepts_ranges, est_size = self._check_support_range_reqs()
             # Note that we always download to the tmp path first.
             # TODO: Should we check the ETag header for integrity?
             if self._tmp_path.exists() and accepts_ranges:
                 start_byte = os.path.getsize(self._tmp_path)
                 mode = "ab"
+
+        print("start_byte", start_byte, "est_size", est_size)
 
         if start_byte < est_size:
             headers = self._headers.copy()
@@ -587,6 +594,8 @@ class Downloader:
                         f"Downloaded content type '{content_type}' is not within {self._expected_content_types}"
                     )
                 total_size = int(response.headers.get("Content-Length", 0))
+
+                print("content_type", content_type, "total_size", total_size)
 
                 with tqdm(
                     total=total_size,

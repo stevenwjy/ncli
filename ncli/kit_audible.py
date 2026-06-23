@@ -516,6 +516,7 @@ def export(
 def download(
     config: Config,
     target_dir: Path,
+    max_depth: int | None = None,
 ):
     """
     Download audiobook file.
@@ -586,6 +587,7 @@ def download(
             mp3_path,
             chapters,
             cover_path=cover_path,
+            max_depth=max_depth,
         )
     except ffmpeg.Error as e:
         # Print the captured stdout and stderr to help with debugging.
@@ -634,8 +636,7 @@ class AudioConverter:
 
         acodec_options = {"audible_key": key, "audible_iv": iv}
 
-        total_duration, bit_rate, metadata = self._probe_metadata(
-            aaxc_path, **acodec_options)
+        total_duration, bit_rate, metadata = self._probe_metadata(aaxc_path, **acodec_options)
         # Override the title since the original usually also includes subtitle.
         metadata["title"] = mp3_path.stem
 
@@ -679,6 +680,7 @@ class AudioConverter:
         chapter_name_prefix: str | None = None,
         cover_path: Path | None = None,
         metadata: dict | None = None,
+        max_depth: int | None = None,
     ):
         if len(chapters) == 0:
             return
@@ -707,6 +709,13 @@ class AudioConverter:
             # If there are subchapters, we may need to modify the prefix
             # a little bit to get around the ordering used by some file system.
             has_subchapters = chapter.subchapters and len(chapter.subchapters) > 0
+
+            chapter_start_ms = chapter.start_ms
+            chapter_end_ms = chapter.end_ms
+            if has_subchapters and max_depth is not None and max_depth == 0:
+                chapter_end_ms = chapter.find_tree_end_ms()
+                has_subchapters = False
+
             ext_prefix = ""
             if has_subchapters:
                 subchapters_max_idx_digits = len(str(len(chapter.subchapters)))
@@ -723,8 +732,8 @@ class AudioConverter:
                 ch_audio_stream = ffmpeg.input(
                     str(mp3_path),
                     # covert time unit to seconds
-                    ss=chapter.start_ms / 1000,
-                    t=(chapter.end_ms - chapter.start_ms) / 1000,
+                    ss=chapter_start_ms / 1000,
+                    t=(chapter_end_ms - chapter_start_ms) / 1000,
                 )
 
                 ch_metadata = metadata.copy()
@@ -768,6 +777,7 @@ class AudioConverter:
                     chapter_name_prefix=ch_name_prefix,
                     cover_path=cover_path,
                     metadata=metadata,
+                    max_depth=None if max_depth is None else max_depth - 1,
                 )
 
     def _probe_metadata(self, audio_path: Path, **probe_kwargs: dict) -> tuple[float, int, dict[str, Any]]:
